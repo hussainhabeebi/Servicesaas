@@ -1,0 +1,13 @@
+{
+  "appId": "com.servbazaar.staff",
+  "appName": "ServBazaar Staff",
+  "webDir": "www",
+  "server": {
+    "url": "https://app.servbazaar.com/login?role=staff",
+    "cleartext": false,
+    "errorPath": "offline.html"
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}
