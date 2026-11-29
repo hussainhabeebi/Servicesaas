@@ -1,4 +1,8 @@
-const API_BASE = import.meta.env.VITE_API_BASE ?? "http://localhost:8787";
+// VITE_API_BASE is set at build time; if a build forgets it, derive the API
+// from the app's own host (app.X -> api.X) rather than calling localhost.
+const API_BASE =
+  import.meta.env.VITE_API_BASE ??
+  (typeof window !== "undefined" && /^app\./.test(window.location.hostname) ? `https://${window.location.hostname.replace(/^app\./, "api.")}` : "http://localhost:8787");
 
 export function getToken(): string | null {
   return localStorage.getItem("tenant_token");

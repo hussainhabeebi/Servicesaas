@@ -55,6 +55,19 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
+      # Owner/admin + staff app (apps/tenant) at app.{root domain} — the
+      # Custom Domain in apps/tenant/wrangler.toml is attached on deploy.
+      - name: Build tenant app (staging)
+        run: pnpm --filter @serviceos/tenant build
+        env:
+          VITE_API_BASE: https://api.stg.servbazaar.com
+
+      - name: Deploy tenant app (staging)
+        run: pnpm --filter @serviceos/tenant exec wrangler deploy --env staging
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
   deploy-production:
     needs: typecheck
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
@@ -85,6 +98,19 @@ jobs:
 
       - name: Deploy site-engine Worker (production)
         run: pnpm --filter @serviceos/site-engine exec wrangler deploy --env production
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      # Owner/admin + staff app (apps/tenant) at app.{root domain} — the
+      # Custom Domain in apps/tenant/wrangler.toml is attached on deploy.
+      - name: Build tenant app (production)
+        run: pnpm --filter @serviceos/tenant build
+        env:
+          VITE_API_BASE: https://api.servbazaar.com
+
+      - name: Deploy tenant app (production)
+        run: pnpm --filter @serviceos/tenant exec wrangler deploy --env production
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
