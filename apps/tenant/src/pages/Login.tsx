@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { login } from "../api";
 
 export function LoginPage() {
+  const staffLogin = new URLSearchParams(window.location.search).get("role") === "staff";
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -15,7 +16,7 @@ export function LoginPage() {
     setLoading(true);
     try {
       const result = await login(identifier, password);
-      navigate(result.user.role === "staff" ? "/my-jobs" : "/");
+      navigate(result.user.role === "staff" ? "/my-day" : "/");
     } catch {
       setError("Invalid email/phone or password.");
     } finally {
@@ -30,6 +31,9 @@ export function LoginPage() {
           <img src="/logo.png" alt="" width={36} height={36} style={{ borderRadius: 9 }} />
           <h1 style={{ fontSize: "1.3rem", margin: 0 }}>ServBazaar</h1>
         </div>
+        <h2 style={{ fontSize: 20 }}>{staffLogin ? "Staff login" : "Admin login"}</h2>
+        <p style={{ color: "#64748b" }}>{staffLogin ? "Clock in, see today's customers and routines, and log your work." : "Manage bookings, your team and billing."}</p>
+        <div style={{ display: "flex", gap: 20, marginBottom: 20 }}><a href="/login?role=staff">Staff</a><a href="/login?role=admin">Admin</a></div>
         <label style={{ fontSize: "0.85rem", fontWeight: 600, display: "block", marginBottom: 4 }}>Email or phone</label>
         <input value={identifier} onChange={(e) => setIdentifier(e.target.value)} required style={inputStyle} />
         <label style={{ fontSize: "0.85rem", fontWeight: 600, display: "block", margin: "0.9rem 0 4px" }}>Password</label>

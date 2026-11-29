@@ -13,5 +13,5 @@ export function calculateInvoiceTotals(lineItems: LineItemInput[], vatRate: numb
 
 export function nextInvoiceNumber(sequence: number, tenantSlug: string): string {
   const year = new Date().getFullYear();
-  return `${tenantSlug.slice(0, 4).toUpperCase()}-${year}-${String(sequence).padStart(4, "0")}`;
+  return `${(tenantSlug.replace(/[^a-z0-9]/gi, "").slice(0, 4) || "INV").toUpperCase()}-${year}-${String(sequence).padStart(4, "0")}`;
 }

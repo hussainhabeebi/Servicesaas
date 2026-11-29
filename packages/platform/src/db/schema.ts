@@ -36,6 +36,7 @@ export const tenants = sqliteTable(
     whatsapp_number: text("whatsapp_number"), // E.164, for the public wa.me click-to-chat link
     chatwoot_account_id: integer("chatwoot_account_id"),
     chatwoot_inbox_id: integer("chatwoot_inbox_id"),
+    chatwoot_token_encrypted: text("chatwoot_token_encrypted"),
     // Which Embedded Signup path the tenant completed — 'coexistence' means
     // they kept their existing WhatsApp Business app number connected
     // (Meta's app+API coexistence feature), 'new_number' means they set up
@@ -148,6 +149,7 @@ export const customers = sqliteTable(
     email: text("email"),
     notes: text("notes"),
     tags: text("tags", { mode: "json" }).$type<string[]>().default([]), // VIP, at-risk, referral
+    billing_cycle: text("billing_cycle").notNull().default("monthly"),
     preferences: text("preferences", { mode: "json" }).$type<Record<string, unknown>>().default({}),
     is_repeat_customer: integer("is_repeat_customer", { mode: "boolean" }).notNull().default(false),
     has_active_contract: integer("has_active_contract", { mode: "boolean" }).notNull().default(false),
@@ -200,6 +202,10 @@ export const staff = sqliteTable(
     // booking's area on creation (see lib/staff-matching.ts). Empty = covers
     // every area, so existing solo-operator tenants need no setup.
     service_areas: text("service_areas", { mode: "json" }).$type<string[]>().notNull().default([]),
+    // Pay terms for payroll runs (migration 0014): monthly salary, day rate or hourly rate.
+    pay_type: text("pay_type").notNull().default("monthly"), // monthly|daily|hourly
+    pay_rate: real("pay_rate").notNull().default(0),
+    joined_on: text("joined_on"),
     ...timestamps,
   },
   (t) => [index("staff_tenant_idx").on(t.tenant_id)]
@@ -359,6 +365,15 @@ export const expenses = sqliteTable(
     kind: text("kind").notNull().default("materials"), // materials|wages|other
     description: text("description"),
     amount: real("amount").notNull(),
+    // General expense ledger fields (migration 0014). category falls back to kind for older rows.
+    category: text("category"),
+    expense_date: text("expense_date"),
+    vat_amount: real("vat_amount").notNull().default(0),
+    payment_method: text("payment_method"),
+    vendor: text("vendor"),
+    staff_id: text("staff_id"),
+    payroll_run_id: text("payroll_run_id"),
+    vendor_bill_id: text("vendor_bill_id"),
     created_at: timestamps.created_at,
   },
   (t) => [index("expenses_tenant_idx").on(t.tenant_id)]
@@ -690,4 +705,121 @@ export const calendarConnections = sqliteTable(
     created_at: timestamps.created_at,
   },
   (t) => [index("calendar_connections_tenant_idx").on(t.tenant_id), uniqueIndex("calendar_connections_staff_provider_idx").on(t.staff_id, t.provider)]
+);
+
+// ---------------------------------------------------------------------------
+// Staff workforce app — daily attendance, work logs, customer routines
+// (migrations/0012_attendance_worklogs_routines.sql). Dates (work_date,
+// log_date, service_date) are YYYY-MM-DD in the tenant's own timezone.
+// ---------------------------------------------------------------------------
+
+export const attendance = sqliteTable(
+  "attendance",
+  {
+    id: id(),
+    tenant_id: text("tenant_id").notNull(),
+    staff_id: text("staff_id").notNull(),
+    work_date: text("work_date").notNull(),
+    clock_in_at: text("clock_in_at").notNull(),
+    clock_in_lat: real("clock_in_lat"),
+    clock_in_lng: real("clock_in_lng"),
+    clock_out_at: text("clock_out_at"),
+    clock_out_lat: real("clock_out_lat"),
+    clock_out_lng: real("clock_out_lng"),
+    notes: text("notes"),
+    edited_by: text("edited_by"),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("attendance_staff_day_idx").on(t.tenant_id, t.staff_id, t.work_date), index("attendance_tenant_day_idx").on(t.tenant_id, t.work_date)]
+);
+
+export const workLogs = sqliteTable(
+  "work_logs",
+  {
+    id: id(),
+    tenant_id: text("tenant_id").notNull(),
+    staff_id: text("staff_id").notNull(),
+    log_date: text("log_date").notNull(),
+    customer_id: text("customer_id"),
+    booking_id: text("booking_id"),
+    description: text("description").notNull(),
+    minutes: integer("minutes"),
+    created_at: timestamps.created_at,
+  },
+  (t) => [index("work_logs_tenant_day_idx").on(t.tenant_id, t.log_date), index("work_logs_staff_day_idx").on(t.tenant_id, t.staff_id, t.log_date)]
+);
+
+export const customerRoutines = sqliteTable(
+  "customer_routines",
+  {
+    id: id(),
+    tenant_id: text("tenant_id").notNull(),
+    customer_id: text("customer_id").notNull(),
+    staff_id: text("staff_id"), // null = any staff member may do it
+    title: text("title").notNull(),
+    days_of_week: text("days_of_week", { mode: "json" }).$type<number[]>().notNull().default([0, 1, 2, 3, 4, 5, 6]),
+    time_of_day: text("time_of_day"),
+    checklist: text("checklist", { mode: "json" }).$type<string[]>().notNull().default([]),
+    notes: text("notes"),
+    // Billed per completed visit onto the customer's cycle invoice when set (migration 0013); null = not charged.
+    price_per_visit: real("price_per_visit"),
+    active: integer("active", { mode: "boolean" }).notNull().default(true),
+    ...timestamps,
+  },
+  (t) => [index("customer_routines_tenant_idx").on(t.tenant_id), index("customer_routines_staff_idx").on(t.tenant_id, t.staff_id)]
+);
+
+export const routineCompletions = sqliteTable(
+  "routine_completions",
+  {
+    id: id(),
+    tenant_id: text("tenant_id").notNull(),
+    routine_id: text("routine_id").notNull(),
+    staff_id: text("staff_id").notNull(),
+    service_date: text("service_date").notNull(),
+    done_items: text("done_items", { mode: "json" }).$type<string[]>().notNull().default([]),
+    notes: text("notes"),
+    charge_key: text("charge_key"), // service_completions.booking_id of the charge, if billed
+    completed_at: text("completed_at").notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ','now'))`),
+  },
+  (t) => [uniqueIndex("routine_completions_day_idx").on(t.tenant_id, t.routine_id, t.service_date), index("routine_completions_tenant_day_idx").on(t.tenant_id, t.service_date)]
+);
+
+// ---------------------------------------------------------------------------
+// Payroll (migration 0014) — monthly runs computed from attendance + staff pay terms.
+// ---------------------------------------------------------------------------
+
+export const payrollRuns = sqliteTable(
+  "payroll_runs",
+  {
+    id: id(),
+    tenant_id: text("tenant_id").notNull(),
+    period: text("period").notNull(), // YYYY-MM
+    status: text("status").notNull().default("draft"), // draft|paid
+    total: real("total").notNull().default(0),
+    payment_method: text("payment_method"),
+    paid_at: text("paid_at"),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("payroll_runs_period_idx").on(t.tenant_id, t.period)]
+);
+
+export const payrollLines = sqliteTable(
+  "payroll_lines",
+  {
+    id: id(),
+    tenant_id: text("tenant_id").notNull(),
+    run_id: text("run_id").notNull(),
+    staff_id: text("staff_id").notNull(),
+    pay_type: text("pay_type").notNull(),
+    pay_rate: real("pay_rate").notNull(),
+    days_worked: integer("days_worked").notNull().default(0),
+    minutes_worked: integer("minutes_worked").notNull().default(0),
+    base_amount: real("base_amount").notNull().default(0),
+    bonus: real("bonus").notNull().default(0),
+    deductions: real("deductions").notNull().default(0),
+    net_amount: real("net_amount").notNull().default(0),
+    notes: text("notes"),
+  },
+  (t) => [index("payroll_lines_run_idx").on(t.run_id), index("payroll_lines_staff_idx").on(t.tenant_id, t.staff_id)]
 );

@@ -56,3 +56,49 @@ export const STATUS_COLORS: Record<string, string> = {
   granted: "#16a34a",
   unpaid: "#dc2626",
 };
+
+/** "AED 1,234.50" — one money format across the owner app. */
+export function money(n: number | null | undefined, currency = "AED"): string {
+  return `${currency} ${(n ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+export const label: CSSProperties = { display: "flex", flexDirection: "column", gap: 4, fontSize: "0.8rem", fontWeight: 600 };
+
+/** Centered modal dialog; clicking the backdrop closes it. */
+export function Modal({ title, onClose, children, width = 480 }: { title: string; onClose: () => void; children: React.ReactNode; width?: number }) {
+  return (
+    <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.45)", display: "flex", alignItems: "flex-start", justifyContent: "center", zIndex: 100, padding: "5vh 12px", overflowY: "auto" }}>
+      <div role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()} style={{ ...card, width: "100%", maxWidth: width }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
+          <h2 style={{ fontSize: "1.1rem", margin: 0 }}>{title}</h2>
+          <button aria-label="Close" onClick={onClose} style={{ border: "none", background: "none", fontSize: "1.3rem", cursor: "pointer" }}>✕</button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function StatCard({ label: l, value, sub, tone }: { label: string; value: string; sub?: string; tone?: string }) {
+  return (
+    <div style={{ border: `1px solid ${colors.border}`, borderRadius: 12, padding: "0.8rem 0.95rem", background: colors.surface }}>
+      <div style={{ fontSize: "0.7rem", color: colors.inkMuted, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.03em" }}>{l}</div>
+      <div style={{ fontSize: "1.2rem", fontWeight: 800, color: tone ?? colors.ink, marginTop: 2 }}>{value}</div>
+      {sub && <div style={{ fontSize: "0.75rem", color: colors.inkMuted }}>{sub}</div>}
+    </div>
+  );
+}
+
+/** Pill-style tab switcher. */
+export function Tabs<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: Array<{ value: T; label: string }> }) {
+  return (
+    <div role="tablist" style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+      {options.map((o) => (
+        <button key={o.value} role="tab" aria-selected={value === o.value} onClick={() => onChange(o.value)}
+          style={{ border: `1px solid ${value === o.value ? colors.ink : colors.border}`, background: value === o.value ? colors.ink : "#fff", color: value === o.value ? "#fff" : colors.ink, borderRadius: 999, padding: "0.35rem 0.85rem", fontSize: "0.82rem", fontWeight: 600, cursor: "pointer" }}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}

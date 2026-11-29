@@ -62,6 +62,55 @@ itself — it has no `wrangler.toml`.
     already exist, so billing follows the completed job instead of being a
     separate manual step — still a draft, not auto-sent, since the owner may
     want to add materials/adjustments first.
+- **Staff workforce app** (`routes/me.ts`, `routes/workforce.ts`,
+  migration `0012_attendance_worklogs_routines.sql`): one login for crew to
+  run their whole day from a phone. Staff land on **My Day**: clock in/out
+  for daily attendance (GPS captured when the browser allows it), today's
+  **customer routines** (standing per-customer plans with days, time and a
+  checklist, ticked off per visit), their assigned tasks, and a **work log**.
+  **My Jobs** (bookings) and **My Attendance** (monthly history and hours)
+  sit alongside it. Owners get **Attendance** (who's in today, timesheet
+  totals, records they can correct — stamped `edited_by` — and every staff
+  work log) and **Routines** (create/assign routines, see each day's
+  progress). Attendance dates use the tenant's timezone. All `/api/me/*`
+  handlers scope to the JWT's `staff_id`; staff logins are still blocked from
+  every owner route.
+  **Work reflects on the customer account** (`GET /api/customers/:id/account`,
+  apps/tenant's customer page at `/customers/:id`): a dated work history of
+  completed jobs, routine visits (checklist items ticked, staff notes) and
+  work logs tagged to the customer, next to their invoices, outstanding
+  balance and what has built up on the current cycle. A routine with a
+  `price_per_visit` (migration 0013) bills each completed visit onto the
+  customer's cycle invoice through the same `service_completions` ledger as
+  completed jobs (`lib/routine-billing.ts`), so the customer also gets the
+  "service completed" WhatsApp message. One charge per routine per day.
+  Staff can undo a visit (and its charge) only while the invoice is a draft.
+- **Business admin: customers, operations, accounting, team** (owner app,
+  apps/tenant; migration 0014). The owner menu is grouped Customers /
+  Operations / Money / Team / Growth.
+  - *Customers*: add/edit (phone is the identity shared with website and
+    WhatsApp bookings, duplicates refused), search, outstanding and unbilled
+    balance and last service per customer, addresses, and the account page.
+  - *Bookings*: create (one-off or repeating, auto-assign or pick staff),
+    reschedule, cancel, assign, filter by upcoming/today/unassigned.
+  - *Invoices*: create with line items (or from services), edit drafts
+    (e.g. add materials to a cycle invoice), send via WhatsApp, record
+    cash/card/bank payments, cancel unpaid ones.
+  - *Accounting* (`routes/accounting.ts`): P&L on an accrual basis (issued
+    invoices vs expenses net of VAT), 12-month trend, receivables / unbilled /
+    payables, cashbook (payments in, expenses out), and VAT return figures
+    (output VAT on invoices, reclaimable input VAT on expenses). The
+    `expenses` table is now the general ledger of costs; payroll runs and
+    paid vendor bills post into it automatically and can't be deleted there.
+  - *Team*: staff pay terms (monthly / daily / hourly), staff profile (month's
+    attendance, jobs, routine visits, work logs, login, pay history), and
+    *Payroll* (`routes/payroll.ts`): a monthly run built from staff-app
+    attendance × pay terms, editable bonus/deductions while draft, "mark
+    paid" posts one salary expense per person.
+  - How it connects: website / WhatsApp booking → customer + booking → staff
+    app (My Jobs, routines, attendance) → completion bills the customer's
+    cycle invoice → payment → Accounting; attendance → Payroll → Accounting.
+  - `apps/business-android`: the owner app as an Android APK.
 - **D1 schema** (`packages/app/migrations/*.sql`, mirrored as a
   Drizzle schema in `packages/platform/src/db/schema.ts`): every table from
   the spec's suggested list, plus the supporting tables auth/billing/CRM
@@ -486,3 +535,13 @@ it can mint new admin accounts.
   separate state machine table — deliberately simple for the MVP flow in
   `bot-flow.ts`; a real multi-turn conversation engine would likely want
   a Durable Object per conversation instead.
+
+### Daily services, billing cycles and existing Chatwoot inboxes
+
+The public menu offers Staff login and Admin login (business owner/admin, not the platform operator console). Staff use Daily services to choose a date and complete assigned visits. The backend limits staff to their own jobs. Customer billing defaults to monthly; change it to weekly (Monday start) or per visit on Customers. Each completion appends one dated service line to the customer's draft cycle invoice, including VAT in the tenant currency. Repeated completion requests do not duplicate charges. Already sent invoices remain unchanged; later visits create a supplemental draft. Cycle invoices are reviewed and sent from Quotes & Invoices; there is no automatic cycle-end invoice sending.
+
+Apply migration `0011_completion_cycles_chatwoot.sql` before deploying the updated Workers. In Messaging, enter the client's account ID, inbox ID and administrator API access token for https://app.aiingo.com. The backend verifies inbox access, registers the inbound webhook and encrypts the token with a key derived from JWT_SECRET. Keep JWT_SECRET stable or reconnect credentials after rotation. The existing Meta signup flow remains available on demand.
+
+Completion notifications are sent in the background. Failed deliveries remain pending and the existing cron retries them. Chatwoot credentials must allow sending messages and creating account webhooks. WhatsApp free-form messages outside the service window may require an approved template; template delivery is not configured by this change. No live client messages are sent during development.
+
+Validation: `python tests/completion_billing.py`, workspace TypeScript checks, and tenant Vite production build. The SQL test applies every migration and checks duplicate charges, accumulated cycle totals, VAT and separate billing periods.

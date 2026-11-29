@@ -1,0 +1,13 @@
+{
+  "appId": "com.servbazaar.business",
+  "appName": "ServBazaar Business",
+  "webDir": "www",
+  "server": {
+    "url": "https://app.servbazaar.com/login?role=admin",
+    "cleartext": false,
+    "errorPath": "offline.html"
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}

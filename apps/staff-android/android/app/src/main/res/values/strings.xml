@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">ServBazaar Staff</string>
+    <string name="title_activity_main">ServBazaar Staff</string>
+    <string name="package_name">com.servbazaar.staff</string>
+    <string name="custom_url_scheme">com.servbazaar.staff</string>
+</resources>
