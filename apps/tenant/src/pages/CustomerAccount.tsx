@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, type AccountActivity, type CustomerAccount } from "../api";
-import { Badge, card, colors, pageTitle, Pill, STATUS_COLORS, table, td, th } from "../ui";
+import { Badge, btn, btnPrimary, card, colors, input, pageTitle, Pill, STATUS_COLORS, table, td, th } from "../ui";
+import { CustomerForm } from "./Customers";
 import { formatMinutes, formatTime } from "./MyDay";
 
 const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -22,10 +23,19 @@ export function CustomerAccountPage() {
   const [data, setData] = useState<CustomerAccount | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<"all" | AccountActivity["kind"]>("all");
+  const [editing, setEditing] = useState(false);
+  const [newAddress, setNewAddress] = useState({ address_line: "", area: "" });
 
-  useEffect(() => {
-    if (id) api.customerAccount(id).then(setData).catch((e) => setError(String(e)));
-  }, [id]);
+  const load = () => { if (id) api.customerAccount(id).then(setData).catch((e) => setError(String(e))); };
+  useEffect(load, [id]);
+
+  async function addAddress(e: React.FormEvent) {
+    e.preventDefault();
+    if (!id || !newAddress.address_line.trim()) return;
+    await api.addCustomerAddress(id, { address_line: newAddress.address_line.trim(), area: newAddress.area.trim() || undefined, is_default: !data?.addresses.length });
+    setNewAddress({ address_line: "", area: "" });
+    load();
+  }
 
   if (error) return <p style={{ color: colors.danger }}>{error}</p>;
   if (!data) return <p role="status">Loading account…</p>;
@@ -49,13 +59,16 @@ export function CustomerAccountPage() {
             {customer.phone}{customer.email ? ` · ${customer.email}` : ""} · Billed {customer.billing_cycle === "per_service" ? "per visit" : customer.billing_cycle}
           </div>
         </div>
-        <div style={{ display: "flex", gap: 8 }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <Link to={`/invoices?new=${customer.id}`} style={{ ...linkBtn, background: colors.accent, color: "#fff", border: "none" }}>+ Invoice</Link>
+          <Link to={`/bookings?customer=${customer.id}`} style={linkBtn}>📅 Bookings</Link>
+          <button onClick={() => setEditing(true)} style={{ ...linkBtn, cursor: "pointer" }}>✎ Edit</button>
           <a href={`tel:${customer.phone}`} style={linkBtn}>📞 Call</a>
           <a href={`https://wa.me/${customer.phone.replace(/\D/g, "")}`} target="_blank" rel="noopener noreferrer" style={linkBtn}>💬 WhatsApp</a>
         </div>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 10, marginBottom: "1.5rem" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(140px, 100%), 1fr))", gap: 10, marginBottom: "1.5rem" }}>
         <Stat label="Outstanding" value={money(summary.outstanding)} tone={summary.outstanding > 0 ? colors.danger : undefined} />
         <Stat label="This cycle (not yet invoiced)" value={money(summary.accruedNotYetInvoiced)} />
         <Stat label="Total billed" value={money(summary.totalBilled)} />
@@ -64,6 +77,35 @@ export function CustomerAccountPage() {
         <Stat label="Routine visits" value={String(summary.routineVisits)} />
         <Stat label="Time logged" value={formatMinutes(summary.minutesLogged)} />
       </div>
+
+      {(customer.notes || customer.tags?.length) ? (
+        <section style={{ ...card, marginBottom: "1.5rem", padding: "0.9rem 1.1rem" }}>
+          {customer.tags?.map((t) => <span key={t} style={{ marginRight: 6 }}><Badge color="#036f71">{t}</Badge></span>)}
+          {customer.notes && <p style={{ margin: customer.tags?.length ? "0.5rem 0 0" : 0, whiteSpace: "pre-wrap", fontSize: "0.9rem" }}>{customer.notes}</p>}
+        </section>
+      ) : null}
+
+      <section style={{ ...card, marginBottom: "1.5rem" }}>
+        <h2 style={h2}>Addresses</h2>
+        {data.addresses.length === 0 && <p style={{ color: colors.inkMuted, margin: "0 0 0.5rem" }}>No address saved.</p>}
+        {data.addresses.map((a) => (
+          <div key={a.id} style={{ display: "flex", justifyContent: "space-between", gap: 8, padding: "0.45rem 0", borderTop: `1px solid ${colors.border}` }}>
+            <div>
+              <strong>{a.label}</strong>{a.is_default ? <span style={{ fontSize: "0.75rem", color: colors.inkMuted }}> · default</span> : null}
+              <div style={{ fontSize: "0.85rem" }}>{a.address_line}{a.area ? `, ${a.area}` : ""}{a.city ? `, ${a.city}` : ""}</div>
+            </div>
+            <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+              <a href={`https://maps.google.com/?q=${encodeURIComponent([a.address_line, a.area, a.city].filter(Boolean).join(", "))}`} target="_blank" rel="noopener noreferrer" style={{ fontSize: "0.85rem" }}>Map</a>
+              <button style={{ ...btn, padding: "0.25rem 0.5rem" }} aria-label="Remove address" onClick={async () => { if (confirm("Remove this address?")) { await api.deleteCustomerAddress(customer.id, a.id); load(); } }}>✕</button>
+            </div>
+          </div>
+        ))}
+        <form onSubmit={addAddress} style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 8 }}>
+          <input placeholder="Add address" value={newAddress.address_line} onChange={(e) => setNewAddress({ ...newAddress, address_line: e.target.value })} style={{ ...input, flex: 2, minWidth: 180 }} />
+          <input placeholder="Area" value={newAddress.area} onChange={(e) => setNewAddress({ ...newAddress, area: e.target.value })} style={{ ...input, flex: 1, minWidth: 110 }} />
+          <button type="submit" style={btnPrimary}>Add</button>
+        </form>
+      </section>
 
       {data.routines.length > 0 && (
         <section style={{ ...card, marginBottom: "1.5rem" }}>
@@ -136,20 +178,22 @@ export function CustomerAccountPage() {
         <h2 style={h2}>Invoices</h2>
         {data.invoices.length === 0 ? <p style={{ color: colors.inkMuted }}>No invoices yet.</p> : (
           <table style={table}>
-            <thead><tr><th style={th}>Invoice</th><th style={th}>Status</th><th style={th}>Total</th><th style={th}>Paid</th><th style={th}>Created</th></tr></thead>
+            <thead><tr><th style={th}>Invoice</th><th style={th}>Status</th><th style={th}>Total</th><th style={th}>Paid</th><th style={th}>Created</th><th style={th}></th></tr></thead>
             <tbody>
               {data.invoices.map((i) => (
                 <tr key={i.id}>
-                  <td style={td}>{i.invoice_number}</td>
+                  <td style={td}><Link to={`/invoices?open=${i.id}`} style={{ color: colors.accent, fontWeight: 600 }}>{i.invoice_number}</Link></td>
                   <td style={td}><Badge color={STATUS_COLORS[i.status] ?? "#6b7280"}>{i.status}</Badge></td>
                   <td style={td}>{i.currency} {i.total.toFixed(2)}</td>
                   <td style={td}>{i.currency} {i.amount_paid.toFixed(2)}</td>
                   <td style={td}>{new Date(i.created_at).toLocaleDateString()}</td>
+                  <td style={td}>{i.status !== "paid" && i.status !== "cancelled" && <Link to={`/invoices?open=${i.id}`} style={{ ...linkBtn, padding: "0.3rem 0.6rem" }}>{i.status === "draft" ? "Review & send" : "Record payment"}</Link>}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         )}
+        {editing && <CustomerForm customer={customer} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); load(); }} />}
         <p style={{ fontSize: "0.8rem", color: colors.inkMuted, marginBottom: 0 }}>Draft invoices collect this cycle's visits. Send them from <Link to="/invoices">Quotes & Invoices</Link>.</p>
       </section>
     </div>

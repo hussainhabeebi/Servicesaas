@@ -28,16 +28,34 @@ const addressSchema = z.object({
 
 customersRoute.get("/", async (c) => {
   const db = createDb(c.env.DB);
-  const rows = await db.select().from(schema.customers).where(eq(schema.customers.tenant_id, c.get("tenantId")));
-  return c.json({ customers: rows });
+  const tenantId = c.get("tenantId");
+  const rows = await db.select().from(schema.customers).where(eq(schema.customers.tenant_id, tenantId));
+  // Balance + last visit per customer, so the list doubles as a receivables view.
+  const balances = await c.env.DB.prepare(
+    "SELECT customer_id, ROUND(SUM(CASE WHEN status IN ('sent','partial','overdue') THEN total-amount_paid ELSE 0 END),2) outstanding, ROUND(SUM(CASE WHEN status='draft' THEN total ELSE 0 END),2) unbilled FROM invoices WHERE tenant_id=? GROUP BY customer_id"
+  ).bind(tenantId).all<{ customer_id: string; outstanding: number; unbilled: number }>();
+  const lastVisit = await c.env.DB.prepare(
+    "SELECT customer_id, MAX(d) last_service FROM (SELECT customer_id, substr(scheduled_start,1,10) d FROM bookings WHERE tenant_id=? AND status='completed' UNION ALL SELECT r.customer_id, rc.service_date FROM routine_completions rc JOIN customer_routines r ON r.id=rc.routine_id WHERE rc.tenant_id=?) GROUP BY customer_id"
+  ).bind(tenantId, tenantId).all<{ customer_id: string; last_service: string }>();
+  const bal = new Map(balances.results.map((b) => [b.customer_id, b]));
+  const last = new Map(lastVisit.results.map((l) => [l.customer_id, l.last_service]));
+  return c.json({
+    customers: rows.map((r) => ({ ...r, outstanding: bal.get(r.id)?.outstanding ?? 0, unbilled: bal.get(r.id)?.unbilled ?? 0, last_service: last.get(r.id) ?? null })),
+  });
 });
 
 customersRoute.post("/", async (c) => {
-  const parsed = customerSchema.safeParse(await c.req.json());
+  const parsed = customerSchema.extend({ address: addressSchema.optional() }).safeParse(await c.req.json());
   if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
   const db = createDb(c.env.DB);
+  const tenantId = c.get("tenantId");
+  const { address, ...data } = parsed.data;
+  // Phone is the customer's identity across website bookings, WhatsApp and the app.
+  const [dupe] = await db.select({ id: schema.customers.id }).from(schema.customers).where(and(eq(schema.customers.tenant_id, tenantId), eq(schema.customers.phone, data.phone))).limit(1);
+  if (dupe) return c.json({ error: "A customer with this phone number already exists", id: dupe.id }, 409);
   const id = crypto.randomUUID();
-  await db.insert(schema.customers).values({ id, tenant_id: c.get("tenantId"), ...parsed.data });
+  await db.insert(schema.customers).values({ id, tenant_id: tenantId, ...data });
+  if (address) await db.insert(schema.customerAddresses).values({ id: crypto.randomUUID(), tenant_id: tenantId, customer_id: id, ...address, is_default: true });
   return c.json({ id }, 201);
 });
 
@@ -65,6 +83,10 @@ customersRoute.patch("/:id", async (c) => {
   const parsed = customerSchema.partial().safeParse(await c.req.json());
   if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
   const db = createDb(c.env.DB);
+  if (parsed.data.phone) {
+    const [dupe] = await db.select({ id: schema.customers.id }).from(schema.customers).where(and(eq(schema.customers.tenant_id, c.get("tenantId")), eq(schema.customers.phone, parsed.data.phone))).limit(1);
+    if (dupe && dupe.id !== c.req.param("id")) return c.json({ error: "Another customer already has this phone number" }, 409);
+  }
   await db
     .update(schema.customers)
     .set({ ...parsed.data, updated_at: new Date().toISOString() })
@@ -116,6 +138,11 @@ customersRoute.get("/:id/account", async (c) => {
     .where(and(eq(schema.bookings.tenant_id, tenantId), eq(schema.bookings.customer_id, customer.id), ne(schema.bookings.status, "cancelled")))
     .orderBy(desc(schema.bookings.scheduled_start))
     .limit(200);
+
+  const addresses = await db
+    .select()
+    .from(schema.customerAddresses)
+    .where(and(eq(schema.customerAddresses.customer_id, customer.id), eq(schema.customerAddresses.tenant_id, tenantId)));
 
   const routines = await db
     .select({ routine: schema.customerRoutines, staff_name: schema.staff.name })
@@ -199,6 +226,7 @@ customersRoute.get("/:id/account", async (c) => {
   const round = (n: number) => Math.round(n * 100) / 100;
   return c.json({
     customer,
+    addresses,
     routines: routines.map((r) => ({ ...r.routine, staff_name: r.staff_name })),
     activity,
     invoices,
@@ -212,4 +240,12 @@ customersRoute.get("/:id/account", async (c) => {
       accruedNotYetInvoiced: round(live.filter((i) => i.status === "draft").reduce((s, i) => s + i.total, 0)),
     },
   });
+});
+
+customersRoute.delete("/:id/addresses/:addressId", async (c) => {
+  const db = createDb(c.env.DB);
+  await db
+    .delete(schema.customerAddresses)
+    .where(and(eq(schema.customerAddresses.id, c.req.param("addressId")), eq(schema.customerAddresses.customer_id, c.req.param("id")), eq(schema.customerAddresses.tenant_id, c.get("tenantId"))));
+  return c.json({ ok: true });
 });

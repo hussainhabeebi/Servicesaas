@@ -34,6 +34,8 @@ import { teamRoute } from "./routes/team";
 import { suggestionsRoute } from "./routes/suggestions";
 import { meRoute } from "./routes/me";
 import { workforceRoute } from "./routes/workforce";
+import { accountingRoute } from "./routes/accounting";
+import { payrollRoute } from "./routes/payroll";
 import { BookingCalendarDO } from "./durable-objects/booking-calendar";
 
 const app = new Hono<AppContext>();
@@ -96,6 +98,8 @@ api.route("/team", teamRoute);
 api.route("/suggestions", suggestionsRoute);
 api.route("/me", meRoute);
 api.route("/workforce", workforceRoute);
+api.route("/accounting", accountingRoute);
+api.route("/payroll", payrollRoute);
 app.route("/api", api);
 
 // --- Platform admin: real per-person accounts (see routes/admin-auth.ts) ---

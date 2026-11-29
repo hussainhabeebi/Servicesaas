@@ -78,15 +78,19 @@ function addRecurrence(dateIso: string, rule: "weekly" | "biweekly" | "monthly")
 
 bookingsRoute.get("/", async (c) => {
   const db = createDb(c.env.DB);
-  const { staff_id, from, to, status } = c.req.query();
-  const conditions = [eq(schema.bookings.tenant_id, c.get("tenantId"))];
+  const { staff_id, from, to, status, customer_id } = c.req.query();
+  const tenantId = c.get("tenantId");
+  const conditions = [eq(schema.bookings.tenant_id, tenantId)];
   if (staff_id) conditions.push(eq(schema.bookings.staff_id, staff_id));
+  if (customer_id) conditions.push(eq(schema.bookings.customer_id, customer_id));
   if (status) conditions.push(eq(schema.bookings.status, status));
   if (from) conditions.push(gte(schema.bookings.scheduled_start, from));
   if (to) conditions.push(lte(schema.bookings.scheduled_start, to));
   const rows = await db
-    .select()
+    .select({ ...getTableColumns(schema.bookings), customer_name: schema.customers.name, customer_phone: schema.customers.phone, service_name: schema.services.name, service_price: schema.services.price })
     .from(schema.bookings)
+    .leftJoin(schema.customers, and(eq(schema.customers.id, schema.bookings.customer_id), eq(schema.customers.tenant_id, tenantId)))
+    .leftJoin(schema.services, and(eq(schema.services.id, schema.bookings.service_id), eq(schema.services.tenant_id, tenantId)))
     .where(and(...conditions));
   return c.json({ bookings: rows });
 });

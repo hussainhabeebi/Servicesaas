@@ -72,9 +72,21 @@ export interface Customer {
   has_active_contract: boolean;
   completed_bookings_count: number;
   billing_cycle: "weekly" | "monthly" | "per_service";
+  outstanding?: number;
+  unbilled?: number;
+  last_service?: string | null;
+  created_at?: string;
+}
+export interface CustomerAddress {
+  id: string;
+  label: string;
+  address_line: string;
+  area: string | null;
+  city: string | null;
+  is_default: boolean;
 }
 export interface Booking {
-  customer_name?: string; customer_phone?: string; service_name?: string;
+  customer_name?: string; customer_phone?: string; service_name?: string; service_price?: number; notes?: string | null;
   id: string;
   customer_id: string;
   staff_id: string | null;
@@ -104,6 +116,9 @@ export interface Staff {
   color: string;
   active: boolean;
   service_areas: string[];
+  pay_type: "monthly" | "daily" | "hourly";
+  pay_rate: number;
+  joined_on: string | null;
 }
 export interface StaffAvailability {
   id: string;
@@ -134,6 +149,63 @@ export interface Invoice {
   currency: string;
   due_date: string | null;
   created_at: string;
+  customer_name?: string | null;
+  customer_phone?: string | null;
+}
+export interface InvoiceLine {
+  id?: string;
+  kind: "labor" | "materials" | "addon";
+  description: string;
+  quantity: number;
+  unit_price: number;
+  total?: number;
+}
+export interface Payment {
+  id: string;
+  method: string;
+  amount: number;
+  status: string;
+  paid_at: string | null;
+}
+export interface AccountingSummary {
+  from: string; to: string;
+  revenue: number; outputVat: number; invoicedTotal: number; invoiceCount: number;
+  collected: number; paymentCount: number;
+  expenses: number; expensesGross: number; inputVat: number;
+  netProfit: number; vatPayable: number; netCashFlow: number;
+  expensesByCategory: Array<{ category: string; amount: number; vat: number }>;
+  receivables: { amount: number; count: number };
+  unbilled: { amount: number; count: number };
+  payables: { amount: number; count: number };
+  monthly: Array<{ month: string; revenue: number; expenses: number; collected: number; profit: number }>;
+}
+export interface Expense {
+  id: string; category: string; expense_date: string; description: string | null; vendor: string | null;
+  amount: number; vat_amount: number; payment_method: string | null; staff_name: string | null;
+  payroll_run_id: string | null; vendor_bill_id: string | null;
+}
+export interface Transaction {
+  direction: "in" | "out"; id: string; date: string; amount: number; method: string | null; category: string;
+  description: string; party: string | null; invoice_id: string | null; customer_id: string | null;
+}
+export interface VatReport {
+  from: string; to: string; taxableSales: number; outputVat: number; inputVat: number; vatPayable: number;
+  sales: Array<{ invoice_number: string; subtotal: number; vat_amount: number; total: number; date: string; customer: string | null }>;
+  purchases: Array<{ id: string; date: string; description: string | null; vendor: string; amount: number; vat_amount: number }>;
+}
+export interface PayrollRun { id: string; period: string; status: "draft" | "paid"; total: number; payment_method: string | null; paid_at: string | null }
+export interface PayrollLine {
+  id: string; staff_id: string; staff_name: string; pay_type: string; pay_rate: number; days_worked: number; minutes_worked: number;
+  base_amount: number; bonus: number; deductions: number; net_amount: number; notes: string | null;
+}
+export interface StaffProfile {
+  staff: Staff; month: string;
+  login: { id: string; email: string | null; phone: string | null; active: number | boolean } | null;
+  stats: { daysWorked: number; minutesWorked: number; jobsCompleted: number; routineVisits: number };
+  attendance: Array<{ id: string; work_date: string; clock_in_at: string; clock_out_at: string | null; notes: string | null }>;
+  workLogs: Array<{ id: string; log_date: string; description: string; minutes: number | null; customer_name: string | null }>;
+  routines: Array<{ id: string; title: string; customer_name: string; days_of_week: number[]; time_of_day: string | null }>;
+  payroll: Array<{ period: string; status: string; days_worked: number; minutes_worked: number; base_amount: number; bonus: number; deductions: number; net_amount: number }>;
 }
 export interface Task {
   id: string;
@@ -321,6 +393,7 @@ export interface AccountActivity {
 }
 export interface CustomerAccount {
   customer: Customer;
+  addresses: CustomerAddress[];
   routines: Array<Omit<Routine, "customer_name" | "completion">>;
   activity: AccountActivity[];
   invoices: Invoice[];
@@ -375,12 +448,20 @@ export const api = {
   updateLead: (id: string, body: Partial<Pick<Lead, "status" | "mood" | "notes">>) => request(`/api/leads/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
 
   customers: () => request<{ customers: Customer[] }>("/api/customers"),
+  createCustomer: (body: { name: string; phone: string; email?: string; notes?: string; tags?: string[]; billing_cycle?: Customer["billing_cycle"]; address?: { label?: string; address_line: string; area?: string; city?: string } }) =>
+    request<{ id: string }>("/api/customers", { method: "POST", body: JSON.stringify(body) }),
+  updateCustomer: (id: string, body: Partial<{ name: string; phone: string; email: string; notes: string; tags: string[]; billing_cycle: Customer["billing_cycle"] }>) =>
+    request(`/api/customers/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  addCustomerAddress: (id: string, body: { label?: string; address_line: string; area?: string; city?: string; is_default?: boolean }) =>
+    request<{ id: string }>(`/api/customers/${id}/addresses`, { method: "POST", body: JSON.stringify(body) }),
+  deleteCustomerAddress: (id: string, addressId: string) => request(`/api/customers/${id}/addresses/${addressId}`, { method: "DELETE" }),
   customerAccount: (id: string) => request<CustomerAccount>(`/api/customers/${id}/account`),
 
-  bookings: (params?: { from?: string; to?: string }) => {
-    const qs = params ? "?" + new URLSearchParams(params as Record<string, string>).toString() : "";
-    return request<{ bookings: Booking[] }>(`/api/bookings${qs}`);
-  },
+  bookings: (params?: { from?: string; to?: string; customer_id?: string; staff_id?: string; status?: string }) => request<{ bookings: Booking[] }>(`/api/bookings${qs(params)}`),
+  createBooking: (body: { customer_id: string; service_id: string; staff_id?: string; address_id?: string; area?: string; scheduled_start: string; scheduled_end: string; recurrence_rule?: "weekly" | "biweekly" | "monthly"; recurrence_count?: number; notes?: string }) =>
+    request<{ id?: string; bookingIds?: string[] }>("/api/bookings", { method: "POST", body: JSON.stringify(body) }),
+  cancelBooking: (id: string, reason?: string) => request(`/api/bookings/${id}/cancel`, { method: "POST", body: JSON.stringify({ reason }) }),
+  rescheduleBooking: (id: string, body: { scheduled_start: string; scheduled_end: string }) => request(`/api/bookings/${id}/reschedule`, { method: "PATCH", body: JSON.stringify(body) }),
   updateBookingStatus: (id: string, status: Booking["status"]) => request<{ ok: boolean; invoiceId?: string }>(`/api/bookings/${id}/status`, { method: "POST", body: JSON.stringify({ status }) }),
   assignStaff: (bookingId: string, staffId: string) => request(`/api/bookings/${bookingId}/assign-staff`, { method: "PATCH", body: JSON.stringify({ staff_id: staffId }) }),
   availableStaff: (params: { area?: string; start: string; end: string }) => {
@@ -406,9 +487,9 @@ export const api = {
     request(`/api/services/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
   deleteService: (id: string) => request(`/api/services/${id}`, { method: "DELETE" }),
   staff: () => request<{ staff: Staff[] }>("/api/staff"),
-  createStaff: (body: { name: string; phone?: string; email?: string; role?: string; color?: string; service_areas?: string[] }) =>
+  createStaff: (body: { name: string; phone?: string; email?: string; role?: string; color?: string; service_areas?: string[]; pay_type?: Staff["pay_type"]; pay_rate?: number; joined_on?: string | null }) =>
     request<{ id: string }>("/api/staff", { method: "POST", body: JSON.stringify(body) }),
-  updateStaff: (id: string, body: Partial<{ name: string; phone: string; email: string; role: string; color: string; active: boolean; service_areas: string[] }>) =>
+  updateStaff: (id: string, body: Partial<{ name: string; phone: string; email: string; role: string; color: string; active: boolean; service_areas: string[]; pay_type: Staff["pay_type"]; pay_rate: number; joined_on: string | null }>) =>
     request(`/api/staff/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
   staffAvailability: (staffId: string) => request<{ availability: StaffAvailability[] }>(`/api/staff/${staffId}/availability`),
   addStaffAvailability: (staffId: string, body: { day_of_week: number; start_time: string; end_time: string }) =>
@@ -417,6 +498,11 @@ export const api = {
     request(`/api/staff/${staffId}/availability/${availabilityId}`, { method: "DELETE" }),
 
   invoices: () => request<{ invoices: Invoice[] }>("/api/invoices"),
+  invoice: (id: string) => request<{ invoice: Invoice; lineItems: InvoiceLine[]; payments: Payment[] }>(`/api/invoices/${id}`),
+  createInvoice: (body: { customer_id: string; line_items: InvoiceLine[]; due_date?: string }) => request<{ id: string; invoice_number: string }>("/api/invoices", { method: "POST", body: JSON.stringify(body) }),
+  updateInvoiceLines: (id: string, body: { line_items: InvoiceLine[]; due_date?: string | null }) => request(`/api/invoices/${id}/lines`, { method: "PUT", body: JSON.stringify(body) }),
+  recordPayment: (id: string, body: { method: "cash" | "card" | "bank_transfer" | "payment_link"; amount: number }) => request<{ ok: boolean; status: string }>(`/api/invoices/${id}/payments`, { method: "POST", body: JSON.stringify(body) }),
+  cancelInvoice: (id: string) => request(`/api/invoices/${id}/cancel`, { method: "POST" }),
   sendInvoice: (id: string) => request(`/api/invoices/${id}/send`, { method: "POST" }),
 
   tasks: (status?: string) => request<{ tasks: Task[] }>(`/api/tasks${status ? `?status=${status}` : ""}`),
@@ -438,9 +524,26 @@ export const api = {
   createBroadcast: (body: { name: string; message_template: string }) => request<{ id: string }>("/api/broadcasts", { method: "POST", body: JSON.stringify(body) }),
   sendBroadcast: (id: string) => request<{ sentCount: number; audienceSize: number }>(`/api/broadcasts/${id}/send`, { method: "POST" }),
 
+  accountingSummary: (params?: { from?: string; to?: string }) => request<AccountingSummary>(`/api/accounting/summary${qs(params)}`),
+  transactions: (params?: { from?: string; to?: string }) => request<{ transactions: Transaction[] }>(`/api/accounting/transactions${qs(params)}`),
+  vatReport: (params?: { from?: string; to?: string }) => request<VatReport>(`/api/accounting/vat${qs(params)}`),
+  expenses: (params?: { from?: string; to?: string; category?: string }) => request<{ expenses: Expense[] }>(`/api/accounting/expenses${qs(params)}`),
+  createExpense: (body: { category: string; amount: number; vat_amount?: number; expense_date: string; description?: string; vendor?: string; payment_method?: string; staff_id?: string }) =>
+    request<{ id: string }>("/api/accounting/expenses", { method: "POST", body: JSON.stringify(body) }),
+  deleteExpense: (id: string) => request(`/api/accounting/expenses/${id}`, { method: "DELETE" }),
+
+  payrollRuns: () => request<{ runs: PayrollRun[] }>("/api/payroll/runs"),
+  payrollRun: (id: string) => request<{ run: PayrollRun; lines: PayrollLine[] }>(`/api/payroll/runs/${id}`),
+  generatePayroll: (period: string) => request<{ id: string; total: number }>("/api/payroll/runs", { method: "POST", body: JSON.stringify({ period }) }),
+  updatePayrollLine: (runId: string, lineId: string, body: Partial<{ base_amount: number; bonus: number; deductions: number; notes: string | null }>) =>
+    request(`/api/payroll/runs/${runId}/lines/${lineId}`, { method: "PATCH", body: JSON.stringify(body) }),
+  payPayroll: (runId: string, body: { payment_method: "cash" | "card" | "bank_transfer"; paid_on?: string }) => request(`/api/payroll/runs/${runId}/pay`, { method: "POST", body: JSON.stringify(body) }),
+  deletePayroll: (runId: string) => request(`/api/payroll/runs/${runId}`, { method: "DELETE" }),
+  staffProfile: (id: string, month?: string) => request<StaffProfile>(`/api/staff/${id}/profile${qs({ month })}`),
+
   vendorBills: () => request<{ vendorBills: VendorBill[] }>("/api/vendor-bills"),
   createVendorBill: (body: { vendor_name: string; description?: string; amount: number; due_date?: string }) => request<{ id: string }>("/api/vendor-bills", { method: "POST", body: JSON.stringify(body) }),
-  payVendorBill: (id: string) => request(`/api/vendor-bills/${id}/pay`, { method: "PATCH" }),
+  payVendorBill: (id: string, body?: { payment_method?: string; vat_amount?: number }) => request(`/api/vendor-bills/${id}/pay`, { method: "PATCH", body: JSON.stringify(body ?? {}) }),
 
   referrals: () => request<{ referrals: Referral[] }>("/api/referrals"),
   createReferral: (body: { referring_customer_id: string; referred_name?: string; referred_phone?: string }) => request<{ id: string }>("/api/referrals", { method: "POST", body: JSON.stringify(body) }),

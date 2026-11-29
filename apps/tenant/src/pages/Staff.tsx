@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { api, type Staff, type StaffAvailability } from "../api";
 import { pageTitle, table, th, td, Badge, btn, btnPrimary, input, card } from "../ui";
 
@@ -69,6 +70,8 @@ export function StaffPage() {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [areasInput, setAreasInput] = useState("");
+  const [payType, setPayType] = useState<Staff["pay_type"]>("monthly");
+  const [payRate, setPayRate] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
 
   const load = () => api.staff().then((r) => setStaff(r.staff)).catch((e) => setError(String(e)));
@@ -78,7 +81,8 @@ export function StaffPage() {
     e.preventDefault();
     if (!name.trim()) return;
     const service_areas = areasInput.split(",").map((a) => a.trim()).filter(Boolean);
-    await api.createStaff({ name, phone: phone || undefined, service_areas });
+    await api.createStaff({ name, phone: phone || undefined, service_areas, pay_type: payType, pay_rate: Number(payRate) || 0 });
+    setPayRate("");
     setName("");
     setPhone("");
     setAreasInput("");
@@ -102,8 +106,8 @@ export function StaffPage() {
     <div>
       <h1 style={pageTitle}>Staff</h1>
       <p style={{ color: "#6b7280", marginTop: "-1rem", marginBottom: "1.5rem", fontSize: "0.9rem" }}>
-        Crew members who do the on-site work. Give each one the areas they cover and their working hours, and new bookings
-        auto-assign to whoever's free and local — leave areas blank to cover everywhere.
+        Crew members who do the on-site work. Set each one's pay (used by Payroll), the areas they cover and their working hours —
+        new bookings auto-assign to whoever's free and local. Give someone a staff-app login on the Team page.
       </p>
 
       <form onSubmit={addStaff} style={{ ...card, display: "flex", gap: "0.6rem", marginBottom: "1.5rem", flexWrap: "wrap", alignItems: "end" }}>
@@ -119,6 +123,15 @@ export function StaffPage() {
           <label style={{ fontSize: "0.78rem", display: "block", marginBottom: 3 }}>Service areas (comma-separated, blank = everywhere)</label>
           <input style={{ ...input, width: "100%" }} value={areasInput} onChange={(e) => setAreasInput(e.target.value)} placeholder="Marina, JLT, Downtown" />
         </div>
+        <div>
+          <label style={{ fontSize: "0.78rem", display: "block", marginBottom: 3 }}>Pay</label>
+          <div style={{ display: "flex", gap: 4 }}>
+            <input style={{ ...input, width: 90 }} type="number" min={0} step="0.01" placeholder="Rate" value={payRate} onChange={(e) => setPayRate(e.target.value)} aria-label="Pay rate" />
+            <select style={input} value={payType} onChange={(e) => setPayType(e.target.value as Staff["pay_type"])} aria-label="Pay type">
+              <option value="monthly">/ month</option><option value="daily">/ day</option><option value="hourly">/ hour</option>
+            </select>
+          </div>
+        </div>
         <button type="submit" style={btnPrimary}>
           Add staff
         </button>
@@ -130,6 +143,7 @@ export function StaffPage() {
             <th style={th}>Name</th>
             <th style={th}>Contact</th>
             <th style={th}>Areas</th>
+            <th style={th}>Pay</th>
             <th style={th}>Status</th>
             <th style={th}></th>
           </tr>
@@ -140,7 +154,7 @@ export function StaffPage() {
               <tr>
                 <td style={td}>
                   <span style={{ display: "inline-block", width: 9, height: 9, borderRadius: 99, background: s.color, marginRight: "0.4rem" }} />
-                  {s.name}
+                  <Link to={`/staff/${s.id}`} style={{ color: "#036f71", fontWeight: 700 }}>{s.name}</Link>
                 </td>
                 <td style={td}>{s.phone ?? s.email ?? "—"}</td>
                 <td style={td}>
@@ -154,13 +168,14 @@ export function StaffPage() {
                     </span>
                   )}
                 </td>
+                <td style={td}>{s.pay_rate ? `${s.pay_rate} / ${s.pay_type === "monthly" ? "month" : s.pay_type === "daily" ? "day" : "hour"}` : <span style={{ color: "#b45309" }}>not set</span>}</td>
                 <td style={td}>
                   <Badge color={s.active ? "#16a34a" : "#6b7280"}>{s.active ? "active" : "inactive"}</Badge>
                 </td>
                 <td style={td}>
                   <div style={{ display: "flex", gap: "0.4rem" }}>
                     <button style={btn} onClick={() => setExpanded(expanded === s.id ? null : s.id)}>
-                      {expanded === s.id ? "Close" : "Hours & areas"}
+                      {expanded === s.id ? "Close" : "Pay, hours & areas"}
                     </button>
                     <button style={btn} onClick={() => toggleActive(s)}>
                       {s.active ? "Deactivate" : "Reactivate"}
@@ -170,8 +185,21 @@ export function StaffPage() {
               </tr>
               {expanded === s.id && (
                 <tr>
-                  <td style={{ ...td, borderBottom: "1px solid #f3f4f6" }} colSpan={5}>
-                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "1rem" }}>
+                  <td style={{ ...td, borderBottom: "1px solid #f3f4f6" }} colSpan={6}>
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "1rem" }}>
+                      <div style={{ display: "grid", gap: 8, alignContent: "start" }}>
+                        <label style={{ fontSize: "0.78rem" }}>Pay rate
+                          <div style={{ display: "flex", gap: 4, marginTop: 3 }}>
+                            <input style={{ ...input, width: 110 }} type="number" min={0} step="0.01" defaultValue={s.pay_rate} onBlur={async (e) => { await api.updateStaff(s.id, { pay_rate: Number(e.target.value) || 0 }); load(); }} aria-label="Pay rate" />
+                            <select style={input} defaultValue={s.pay_type} onChange={async (e) => { await api.updateStaff(s.id, { pay_type: e.target.value as Staff["pay_type"] }); load(); }} aria-label="Pay type">
+                              <option value="monthly">/ month</option><option value="daily">/ day</option><option value="hourly">/ hour</option>
+                            </select>
+                          </div>
+                        </label>
+                        <label style={{ fontSize: "0.78rem" }}>Joined on
+                          <input style={{ ...input, display: "block", marginTop: 3 }} type="date" defaultValue={s.joined_on ?? ""} onBlur={async (e) => { await api.updateStaff(s.id, { joined_on: e.target.value || null }); }} />
+                        </label>
+                      </div>
                       <div>
                         <label style={{ fontSize: "0.78rem", display: "block", marginBottom: 3 }}>Service areas (comma-separated)</label>
                         <input

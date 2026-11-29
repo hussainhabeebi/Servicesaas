@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">ServBazaar Business</string>
+    <string name="title_activity_main">ServBazaar Business</string>
+    <string name="package_name">com.servbazaar.business</string>
+    <string name="custom_url_scheme">com.servbazaar.business</string>
+</resources>

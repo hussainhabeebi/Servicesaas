@@ -202,6 +202,10 @@ export const staff = sqliteTable(
     // booking's area on creation (see lib/staff-matching.ts). Empty = covers
     // every area, so existing solo-operator tenants need no setup.
     service_areas: text("service_areas", { mode: "json" }).$type<string[]>().notNull().default([]),
+    // Pay terms for payroll runs (migration 0014): monthly salary, day rate or hourly rate.
+    pay_type: text("pay_type").notNull().default("monthly"), // monthly|daily|hourly
+    pay_rate: real("pay_rate").notNull().default(0),
+    joined_on: text("joined_on"),
     ...timestamps,
   },
   (t) => [index("staff_tenant_idx").on(t.tenant_id)]
@@ -361,6 +365,15 @@ export const expenses = sqliteTable(
     kind: text("kind").notNull().default("materials"), // materials|wages|other
     description: text("description"),
     amount: real("amount").notNull(),
+    // General expense ledger fields (migration 0014). category falls back to kind for older rows.
+    category: text("category"),
+    expense_date: text("expense_date"),
+    vat_amount: real("vat_amount").notNull().default(0),
+    payment_method: text("payment_method"),
+    vendor: text("vendor"),
+    staff_id: text("staff_id"),
+    payroll_run_id: text("payroll_run_id"),
+    vendor_bill_id: text("vendor_bill_id"),
     created_at: timestamps.created_at,
   },
   (t) => [index("expenses_tenant_idx").on(t.tenant_id)]
@@ -770,4 +783,43 @@ export const routineCompletions = sqliteTable(
     completed_at: text("completed_at").notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ','now'))`),
   },
   (t) => [uniqueIndex("routine_completions_day_idx").on(t.tenant_id, t.routine_id, t.service_date), index("routine_completions_tenant_day_idx").on(t.tenant_id, t.service_date)]
+);
+
+// ---------------------------------------------------------------------------
+// Payroll (migration 0014) — monthly runs computed from attendance + staff pay terms.
+// ---------------------------------------------------------------------------
+
+export const payrollRuns = sqliteTable(
+  "payroll_runs",
+  {
+    id: id(),
+    tenant_id: text("tenant_id").notNull(),
+    period: text("period").notNull(), // YYYY-MM
+    status: text("status").notNull().default("draft"), // draft|paid
+    total: real("total").notNull().default(0),
+    payment_method: text("payment_method"),
+    paid_at: text("paid_at"),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("payroll_runs_period_idx").on(t.tenant_id, t.period)]
+);
+
+export const payrollLines = sqliteTable(
+  "payroll_lines",
+  {
+    id: id(),
+    tenant_id: text("tenant_id").notNull(),
+    run_id: text("run_id").notNull(),
+    staff_id: text("staff_id").notNull(),
+    pay_type: text("pay_type").notNull(),
+    pay_rate: real("pay_rate").notNull(),
+    days_worked: integer("days_worked").notNull().default(0),
+    minutes_worked: integer("minutes_worked").notNull().default(0),
+    base_amount: real("base_amount").notNull().default(0),
+    bonus: real("bonus").notNull().default(0),
+    deductions: real("deductions").notNull().default(0),
+    net_amount: real("net_amount").notNull().default(0),
+    notes: text("notes"),
+  },
+  (t) => [index("payroll_lines_run_idx").on(t.run_id), index("payroll_lines_staff_idx").on(t.tenant_id, t.staff_id)]
 );

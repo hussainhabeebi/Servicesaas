@@ -85,6 +85,32 @@ itself — it has no `wrangler.toml`.
   completed jobs (`lib/routine-billing.ts`), so the customer also gets the
   "service completed" WhatsApp message. One charge per routine per day.
   Staff can undo a visit (and its charge) only while the invoice is a draft.
+- **Business admin: customers, operations, accounting, team** (owner app,
+  apps/tenant; migration 0014). The owner menu is grouped Customers /
+  Operations / Money / Team / Growth.
+  - *Customers*: add/edit (phone is the identity shared with website and
+    WhatsApp bookings, duplicates refused), search, outstanding and unbilled
+    balance and last service per customer, addresses, and the account page.
+  - *Bookings*: create (one-off or repeating, auto-assign or pick staff),
+    reschedule, cancel, assign, filter by upcoming/today/unassigned.
+  - *Invoices*: create with line items (or from services), edit drafts
+    (e.g. add materials to a cycle invoice), send via WhatsApp, record
+    cash/card/bank payments, cancel unpaid ones.
+  - *Accounting* (`routes/accounting.ts`): P&L on an accrual basis (issued
+    invoices vs expenses net of VAT), 12-month trend, receivables / unbilled /
+    payables, cashbook (payments in, expenses out), and VAT return figures
+    (output VAT on invoices, reclaimable input VAT on expenses). The
+    `expenses` table is now the general ledger of costs; payroll runs and
+    paid vendor bills post into it automatically and can't be deleted there.
+  - *Team*: staff pay terms (monthly / daily / hourly), staff profile (month's
+    attendance, jobs, routine visits, work logs, login, pay history), and
+    *Payroll* (`routes/payroll.ts`): a monthly run built from staff-app
+    attendance × pay terms, editable bonus/deductions while draft, "mark
+    paid" posts one salary expense per person.
+  - How it connects: website / WhatsApp booking → customer + booking → staff
+    app (My Jobs, routines, attendance) → completion bills the customer's
+    cycle invoice → payment → Accounting; attendance → Payroll → Accounting.
+  - `apps/business-android`: the owner app as an Android APK.
 - **D1 schema** (`packages/app/migrations/*.sql`, mirrored as a
   Drizzle schema in `packages/platform/src/db/schema.ts`): every table from
   the spec's suggested list, plus the supporting tables auth/billing/CRM
