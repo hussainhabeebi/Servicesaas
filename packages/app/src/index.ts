@@ -32,6 +32,8 @@ import { calendarSyncRoute } from "./routes/calendar-sync";
 import { billingRoute } from "./routes/billing";
 import { teamRoute } from "./routes/team";
 import { suggestionsRoute } from "./routes/suggestions";
+import { meRoute } from "./routes/me";
+import { workforceRoute } from "./routes/workforce";
 import { BookingCalendarDO } from "./durable-objects/booking-calendar";
 
 const app = new Hono<AppContext>();
@@ -61,7 +63,12 @@ api.use("*", requireAuth());
 api.use("*", async (c, next) => {
  if (c.get("tenantRole") === "staff") {
    const path = new URL(c.req.url).pathname;
-   const allowed = (c.req.method === "GET" && path === "/api/bookings/mine") || (c.req.method === "POST" && /^\/api\/bookings\/[^/]+\/(checkin|checkout|status)$/.test(path));
+   // /api/me/* is the staff self-service surface (attendance, routines,
+   // work logs, own tasks) — every handler there scopes to the JWT's staff_id.
+   const allowed =
+     path.startsWith("/api/me/") ||
+     (c.req.method === "GET" && path === "/api/bookings/mine") ||
+     (c.req.method === "POST" && /^\/api\/bookings\/[^/]+\/(checkin|checkout|status)$/.test(path));
    if (!allowed) return c.json({ error: "Staff access is limited to assigned jobs" }, 403);
  }
  await next();
@@ -87,6 +94,8 @@ api.route("/calendar-sync", calendarSyncRoute);
 api.route("/billing", billingRoute);
 api.route("/team", teamRoute);
 api.route("/suggestions", suggestionsRoute);
+api.route("/me", meRoute);
+api.route("/workforce", workforceRoute);
 app.route("/api", api);
 
 // --- Platform admin: real per-person accounts (see routes/admin-auth.ts) ---

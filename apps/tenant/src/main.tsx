@@ -20,6 +20,10 @@ const BroadcastsPage = lazy(() => import("./pages/Broadcasts").then(m => ({ defa
 const VendorBillsPage = lazy(() => import("./pages/VendorBills").then(m => ({ default: m.VendorBillsPage })));
 const BillingPage = lazy(() => import("./pages/Billing").then(m => ({ default: m.BillingPage })));
 const MyJobsPage = lazy(() => import("./pages/MyJobs").then(m => ({ default: m.MyJobsPage })));
+const MyDayPage = lazy(() => import("./pages/MyDay").then(m => ({ default: m.MyDayPage })));
+const MyAttendancePage = lazy(() => import("./pages/MyAttendance").then(m => ({ default: m.MyAttendancePage })));
+const AttendancePage = lazy(() => import("./pages/Attendance").then(m => ({ default: m.AttendancePage })));
+const RoutinesPage = lazy(() => import("./pages/Routines").then(m => ({ default: m.RoutinesPage })));
 import { setToken } from "./api";
 
 // Landing page hands off a fresh JWT via ?token=... after signup/login,
@@ -54,6 +58,10 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
           <Route path="vendor-bills" element={<VendorBillsPage />} />
           <Route path="billing" element={<BillingPage />} />
           <Route path="my-jobs" element={<MyJobsPage />} />
+          <Route path="my-day" element={<MyDayPage />} />
+          <Route path="my-attendance" element={<MyAttendancePage />} />
+          <Route path="attendance" element={<AttendancePage />} />
+          <Route path="routines" element={<RoutinesPage />} />
         </Route>
       </Routes></Suspense>
     </BrowserRouter>

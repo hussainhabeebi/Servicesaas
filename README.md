@@ -62,6 +62,19 @@ itself — it has no `wrangler.toml`.
     already exist, so billing follows the completed job instead of being a
     separate manual step — still a draft, not auto-sent, since the owner may
     want to add materials/adjustments first.
+- **Staff workforce app** (`routes/me.ts`, `routes/workforce.ts`,
+  migration `0012_attendance_worklogs_routines.sql`): one login for crew to
+  run their whole day from a phone. Staff land on **My Day**: clock in/out
+  for daily attendance (GPS captured when the browser allows it), today's
+  **customer routines** (standing per-customer plans with days, time and a
+  checklist, ticked off per visit), their assigned tasks, and a **work log**.
+  **My Jobs** (bookings) and **My Attendance** (monthly history and hours)
+  sit alongside it. Owners get **Attendance** (who's in today, timesheet
+  totals, records they can correct — stamped `edited_by` — and every staff
+  work log) and **Routines** (create/assign routines, see each day's
+  progress). Attendance dates use the tenant's timezone. All `/api/me/*`
+  handlers scope to the JWT's `staff_id`; staff logins are still blocked from
+  every owner route.
 - **D1 schema** (`packages/app/migrations/*.sql`, mirrored as a
   Drizzle schema in `packages/platform/src/db/schema.ts`): every table from
   the spec's suggested list, plus the supporting tables auth/billing/CRM

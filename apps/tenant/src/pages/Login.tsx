@@ -16,7 +16,7 @@ export function LoginPage() {
     setLoading(true);
     try {
       const result = await login(identifier, password);
-      navigate(result.user.role === "staff" ? "/my-jobs" : "/");
+      navigate(result.user.role === "staff" ? "/my-day" : "/");
     } catch {
       setError("Invalid email/phone or password.");
     } finally {
@@ -32,13 +32,10 @@ export function LoginPage() {
           <h1 style={{ fontSize: "1.3rem", margin: 0 }}>ServBazaar</h1>
         </div>
         <h2 style={{ fontSize: 20 }}>{staffLogin ? "Staff login" : "Admin login"}</h2>
-        <p style={{ color: "#64748b" }}>{staffLogin ? "Your customers and daily cleaning visits." : "Manage bookings, your team and billing."}</p>
+        <p style={{ color: "#64748b" }}>{staffLogin ? "Clock in, see today's customers and routines, and log your work." : "Manage bookings, your team and billing."}</p>
         <div style={{ display: "flex", gap: 20, marginBottom: 20 }}><a href="/login?role=staff">Staff</a><a href="/login?role=admin">Admin</a></div>
         <label style={{ fontSize: "0.85rem", fontWeight: 600, display: "block", marginBottom: 4 }}>Email or phone</label>
         <input value={identifier} onChange={(e) => setIdentifier(e.target.value)} required style={inputStyle} />
-        <h2 style={{ fontSize: 20 }}>{staffLogin ? "Staff login" : "Admin login"}</h2>
-        <p style={{ color: "#64748b" }}>{staffLogin ? "Your customers and daily cleaning visits." : "Manage bookings, your team and billing."}</p>
-        <div style={{ display: "flex", gap: 20, marginBottom: 20 }}><a href="/login?role=staff">Staff</a><a href="/login?role=admin">Admin</a></div>
         <label style={{ fontSize: "0.85rem", fontWeight: 600, display: "block", margin: "0.9rem 0 4px" }}>Password</label>
         <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required style={inputStyle} />
         {error && <p style={{ color: "#b91c1c", fontSize: "0.85rem", marginTop: "0.75rem" }}>{error}</p>}

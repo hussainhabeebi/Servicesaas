@@ -1,4 +1,4 @@
-import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { getToken, clearToken, isStaffOnly } from "./api";
 import { useEffect, useState } from "react";
 import { InstallPrompt } from "./InstallPrompt";
@@ -15,6 +15,8 @@ const OWNER_NAV: Array<{ to: string; label: string; end?: boolean; icon: string 
   { to: "/domain", label: "Domain", icon: "🔗" },
   { to: "/staff", label: "Staff", icon: "🧑‍🔧" },
   { to: "/team", label: "Team", icon: "🧑‍🤝‍🧑" },
+  { to: "/attendance", label: "Attendance", icon: "🕘" },
+  { to: "/routines", label: "Routines", icon: "🔁" },
   { to: "/whatsapp", label: "Messaging", icon: "💬" },
   { to: "/tasks", label: "Tasks", icon: "✅" },
   { to: "/reports", label: "Reports", icon: "📊" },
@@ -25,8 +27,10 @@ const OWNER_NAV: Array<{ to: string; label: string; end?: boolean; icon: string 
 
 // Staff-role logins get a short, job-focused nav — not the owner's full back-office menu.
 const STAFF_NAV: Array<{ to: string; label: string; end?: boolean; icon: string }> = [
+  { to: "/my-day", label: "My Day", end: true, icon: "☀️" },
   { to: "/my-jobs", label: "My Jobs", end: true, icon: "🧰" },
- ];
+  { to: "/my-attendance", label: "Attendance", end: true, icon: "🕘" },
+];
 
 export function App() {
   const navigate = useNavigate();
@@ -34,9 +38,11 @@ export function App() {
   const navItems = staffOnly ? STAFF_NAV : OWNER_NAV;
   const [drawerOpen, setDrawerOpen] = useState(false);
 
+  const location = useLocation();
   useEffect(() => {
     if (!getToken()) navigate("/login");
-  }, [navigate]);
+    else if (staffOnly && location.pathname === "/") navigate("/my-day", { replace: true });
+  }, [navigate, staffOnly, location.pathname]);
 
   function logout() {
     clearToken();

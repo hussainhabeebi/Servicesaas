@@ -224,8 +224,126 @@ export interface Domain {
   last_checked_at: string | null;
 }
 
+// --- Staff workforce app (attendance, work logs, customer routines) -------
+export interface Attendance {
+  id: string;
+  staff_id: string;
+  staff_name?: string;
+  work_date: string;
+  clock_in_at: string;
+  clock_out_at: string | null;
+  clock_in_lat: number | null;
+  clock_in_lng: number | null;
+  clock_out_lat: number | null;
+  clock_out_lng: number | null;
+  notes: string | null;
+  edited_by: string | null;
+  worked_minutes: number;
+}
+export interface WorkLog {
+  id: string;
+  staff_id?: string;
+  staff_name?: string;
+  log_date?: string;
+  customer_id: string | null;
+  customer_name?: string | null;
+  description: string;
+  minutes: number | null;
+  created_at: string;
+}
+export interface RoutineCompletion {
+  id: string;
+  routine_id: string;
+  staff_id: string;
+  staff_name?: string;
+  service_date: string;
+  done_items: string[];
+  notes: string | null;
+  completed_at: string;
+}
+export interface Routine {
+  id: string;
+  customer_id: string;
+  customer_name: string;
+  customer_phone?: string;
+  staff_id?: string | null;
+  staff_name?: string | null;
+  title: string;
+  days_of_week: number[];
+  time_of_day: string | null;
+  checklist: string[];
+  notes: string | null;
+  active?: boolean;
+  due_on_date?: boolean;
+  completion: RoutineCompletion | null;
+}
+export interface MyDay {
+  date: string;
+  staffName: string | null;
+  attendance: Attendance | null;
+  routines: Routine[];
+  tasks: Task[];
+  workLogs: WorkLog[];
+}
+export interface StaffDayStatus {
+  id: string;
+  name: string;
+  color: string;
+  status: "absent" | "clocked_in" | "clocked_out";
+  attendance: Attendance | null;
+}
+export type RoutineInput = {
+  customer_id: string;
+  staff_id?: string | null;
+  title: string;
+  days_of_week: number[];
+  time_of_day?: string | null;
+  checklist: string[];
+  notes?: string | null;
+  active?: boolean;
+};
+
+function qs(params?: Record<string, string | undefined>): string {
+  const entries = Object.entries(params ?? {}).filter(([, v]) => v) as [string, string][];
+  return entries.length ? "?" + new URLSearchParams(entries).toString() : "";
+}
+
+/** Best-effort GPS fix for attendance; resolves empty if denied/unavailable so clocking in never blocks on it. */
+export function currentPosition(): Promise<{ lat?: number; lng?: number }> {
+  return new Promise((resolve) => {
+    if (!("geolocation" in navigator)) return resolve({});
+    navigator.geolocation.getCurrentPosition(
+      (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
+      () => resolve({}),
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 60000 }
+    );
+  });
+}
+
 // --- API surface -----------------------------------------------------------
 export const api = {
+
+  // Staff self-service (routes/me.ts) — always scoped to the caller's own staff_id server-side.
+  myDay: (date?: string) => request<MyDay>(`/api/me/today${qs({ date })}`),
+  clockIn: (body: { lat?: number; lng?: number; notes?: string }) => request<{ id: string; work_date: string }>("/api/me/clock-in", { method: "POST", body: JSON.stringify(body) }),
+  clockOut: (body: { lat?: number; lng?: number; notes?: string }) => request<{ ok: boolean; worked_minutes: number }>("/api/me/clock-out", { method: "POST", body: JSON.stringify(body) }),
+  myAttendance: (params?: { from?: string; to?: string }) => request<{ attendance: Attendance[] }>(`/api/me/attendance${qs(params)}`),
+  myCustomers: () => request<{ customers: Array<{ id: string; name: string }> }>("/api/me/customers"),
+  addWorkLog: (body: { description: string; minutes?: number; customer_id?: string }) => request<{ id: string }>("/api/me/work-logs", { method: "POST", body: JSON.stringify(body) }),
+  deleteWorkLog: (id: string) => request(`/api/me/work-logs/${id}`, { method: "DELETE" }),
+  completeRoutine: (id: string, body: { done_items: string[]; notes?: string }) => request<{ ok: boolean }>(`/api/me/routines/${id}/complete`, { method: "POST", body: JSON.stringify(body) }),
+  undoRoutine: (id: string) => request(`/api/me/routines/${id}/complete`, { method: "DELETE" }),
+  completeMyTask: (id: string) => request(`/api/me/tasks/${id}/done`, { method: "PATCH" }),
+
+  // Owner workforce views (routes/workforce.ts)
+  attendanceDay: (date?: string) => request<{ date: string; staff: StaffDayStatus[] }>(`/api/workforce/attendance/day${qs({ date })}`),
+  attendance: (params?: { from?: string; to?: string; staff_id?: string }) => request<{ attendance: Attendance[] }>(`/api/workforce/attendance${qs(params)}`),
+  editAttendance: (id: string, body: { clock_in_at?: string; clock_out_at?: string | null; notes?: string | null }) => request(`/api/workforce/attendance/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  workLogs: (params?: { from?: string; to?: string; staff_id?: string }) => request<{ workLogs: WorkLog[] }>(`/api/workforce/work-logs${qs(params)}`),
+  routines: (date?: string) => request<{ date: string; routines: Routine[] }>(`/api/workforce/routines${qs({ date })}`),
+  createRoutine: (body: RoutineInput) => request<{ id: string }>("/api/workforce/routines", { method: "POST", body: JSON.stringify(body) }),
+  updateRoutine: (id: string, body: Partial<RoutineInput>) => request(`/api/workforce/routines/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
+  deleteRoutine: (id: string) => request(`/api/workforce/routines/${id}`, { method: "DELETE" }),
   today: () => request<{ todaysBookings: Booking[]; moneyComingInToday: number; moneyOwedOverdue: number }>("/api/stats/today"),
   cashFlowForecast: () => request<{ moneyExpectedThisWeek: number; confirmedJobs: number }>("/api/stats/cash-flow-forecast"),
 

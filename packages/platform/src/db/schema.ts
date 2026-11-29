@@ -693,3 +693,78 @@ export const calendarConnections = sqliteTable(
   },
   (t) => [index("calendar_connections_tenant_idx").on(t.tenant_id), uniqueIndex("calendar_connections_staff_provider_idx").on(t.staff_id, t.provider)]
 );
+
+// ---------------------------------------------------------------------------
+// Staff workforce app — daily attendance, work logs, customer routines
+// (migrations/0012_attendance_worklogs_routines.sql). Dates (work_date,
+// log_date, service_date) are YYYY-MM-DD in the tenant's own timezone.
+// ---------------------------------------------------------------------------
+
+export const attendance = sqliteTable(
+  "attendance",
+  {
+    id: id(),
+    tenant_id: text("tenant_id").notNull(),
+    staff_id: text("staff_id").notNull(),
+    work_date: text("work_date").notNull(),
+    clock_in_at: text("clock_in_at").notNull(),
+    clock_in_lat: real("clock_in_lat"),
+    clock_in_lng: real("clock_in_lng"),
+    clock_out_at: text("clock_out_at"),
+    clock_out_lat: real("clock_out_lat"),
+    clock_out_lng: real("clock_out_lng"),
+    notes: text("notes"),
+    edited_by: text("edited_by"),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("attendance_staff_day_idx").on(t.tenant_id, t.staff_id, t.work_date), index("attendance_tenant_day_idx").on(t.tenant_id, t.work_date)]
+);
+
+export const workLogs = sqliteTable(
+  "work_logs",
+  {
+    id: id(),
+    tenant_id: text("tenant_id").notNull(),
+    staff_id: text("staff_id").notNull(),
+    log_date: text("log_date").notNull(),
+    customer_id: text("customer_id"),
+    booking_id: text("booking_id"),
+    description: text("description").notNull(),
+    minutes: integer("minutes"),
+    created_at: timestamps.created_at,
+  },
+  (t) => [index("work_logs_tenant_day_idx").on(t.tenant_id, t.log_date), index("work_logs_staff_day_idx").on(t.tenant_id, t.staff_id, t.log_date)]
+);
+
+export const customerRoutines = sqliteTable(
+  "customer_routines",
+  {
+    id: id(),
+    tenant_id: text("tenant_id").notNull(),
+    customer_id: text("customer_id").notNull(),
+    staff_id: text("staff_id"), // null = any staff member may do it
+    title: text("title").notNull(),
+    days_of_week: text("days_of_week", { mode: "json" }).$type<number[]>().notNull().default([0, 1, 2, 3, 4, 5, 6]),
+    time_of_day: text("time_of_day"),
+    checklist: text("checklist", { mode: "json" }).$type<string[]>().notNull().default([]),
+    notes: text("notes"),
+    active: integer("active", { mode: "boolean" }).notNull().default(true),
+    ...timestamps,
+  },
+  (t) => [index("customer_routines_tenant_idx").on(t.tenant_id), index("customer_routines_staff_idx").on(t.tenant_id, t.staff_id)]
+);
+
+export const routineCompletions = sqliteTable(
+  "routine_completions",
+  {
+    id: id(),
+    tenant_id: text("tenant_id").notNull(),
+    routine_id: text("routine_id").notNull(),
+    staff_id: text("staff_id").notNull(),
+    service_date: text("service_date").notNull(),
+    done_items: text("done_items", { mode: "json" }).$type<string[]>().notNull().default([]),
+    notes: text("notes"),
+    completed_at: text("completed_at").notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ','now'))`),
+  },
+  (t) => [uniqueIndex("routine_completions_day_idx").on(t.tenant_id, t.routine_id, t.service_date), index("routine_completions_tenant_day_idx").on(t.tenant_id, t.service_date)]
+);
