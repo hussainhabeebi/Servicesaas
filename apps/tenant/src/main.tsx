@@ -23,6 +23,7 @@ const MyJobsPage = lazy(() => import("./pages/MyJobs").then(m => ({ default: m.M
 const MyDayPage = lazy(() => import("./pages/MyDay").then(m => ({ default: m.MyDayPage })));
 const MyAttendancePage = lazy(() => import("./pages/MyAttendance").then(m => ({ default: m.MyAttendancePage })));
 const AttendancePage = lazy(() => import("./pages/Attendance").then(m => ({ default: m.AttendancePage })));
+const CustomerAccountPage = lazy(() => import("./pages/CustomerAccount").then(m => ({ default: m.CustomerAccountPage })));
 const RoutinesPage = lazy(() => import("./pages/Routines").then(m => ({ default: m.RoutinesPage })));
 import { setToken } from "./api";
 
@@ -44,6 +45,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
           <Route index element={<TodayPage />} />
           <Route path="leads" element={<LeadsPage />} />
           <Route path="customers" element={<CustomersPage />} />
+          <Route path="customers/:id" element={<CustomerAccountPage />} />
           <Route path="bookings" element={<BookingsPage />} />
           <Route path="invoices" element={<InvoicesPage />} />
           <Route path="services" element={<ServicesPage />} />

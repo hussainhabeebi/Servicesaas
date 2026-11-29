@@ -748,6 +748,8 @@ export const customerRoutines = sqliteTable(
     time_of_day: text("time_of_day"),
     checklist: text("checklist", { mode: "json" }).$type<string[]>().notNull().default([]),
     notes: text("notes"),
+    // Billed per completed visit onto the customer's cycle invoice when set (migration 0013); null = not charged.
+    price_per_visit: real("price_per_visit"),
     active: integer("active", { mode: "boolean" }).notNull().default(true),
     ...timestamps,
   },
@@ -764,6 +766,7 @@ export const routineCompletions = sqliteTable(
     service_date: text("service_date").notNull(),
     done_items: text("done_items", { mode: "json" }).$type<string[]>().notNull().default([]),
     notes: text("notes"),
+    charge_key: text("charge_key"), // service_completions.booking_id of the charge, if billed
     completed_at: text("completed_at").notNull().default(sql`(strftime('%Y-%m-%dT%H:%M:%fZ','now'))`),
   },
   (t) => [uniqueIndex("routine_completions_day_idx").on(t.tenant_id, t.routine_id, t.service_date), index("routine_completions_tenant_day_idx").on(t.tenant_id, t.service_date)]

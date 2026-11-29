@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { api, type Customer, type Routine, type RoutineInput, type Staff } from "../api";
 import { btn, btnPrimary, card, colors, input, pageTitle, Pill } from "../ui";
 import { formatTime } from "./MyDay";
@@ -33,7 +34,7 @@ export function RoutinesPage() {
 
   function startEdit(r: Routine) {
     setEditingId(r.id);
-    setForm({ customer_id: r.customer_id, staff_id: r.staff_id ?? null, title: r.title, days_of_week: r.days_of_week, time_of_day: r.time_of_day, checklist: r.checklist, notes: r.notes });
+    setForm({ customer_id: r.customer_id, staff_id: r.staff_id ?? null, title: r.title, days_of_week: r.days_of_week, time_of_day: r.time_of_day, checklist: r.checklist, notes: r.notes, price_per_visit: r.price_per_visit ?? null });
     setChecklistText(r.checklist.join("\n"));
     setShowForm(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -81,7 +82,7 @@ export function RoutinesPage() {
         <h1 style={{ ...pageTitle, marginBottom: 0 }}>Customer routines</h1>
         {!showForm && <button style={btnPrimary} onClick={() => setShowForm(true)}>+ New routine</button>}
       </div>
-      <p style={{ color: colors.inkMuted, fontSize: "0.9rem" }}>Repeat visits with a checklist. Staff see the ones due each day under My Day and tick them off.</p>
+      <p style={{ color: colors.inkMuted, fontSize: "0.9rem" }}>Repeat visits with a checklist. Staff see the ones due each day under My Day and tick them off. Every completed visit shows on the customer's account, and if it has a price it is added to their billing cycle.</p>
       {error && <p style={{ color: colors.danger }}>{error}</p>}
 
       {showForm && (
@@ -105,6 +106,9 @@ export function RoutinesPage() {
             </label>
             <label style={lbl}>Time (optional)
               <input type="time" value={form.time_of_day ?? ""} onChange={(e) => setForm({ ...form, time_of_day: e.target.value || null })} style={input} />
+            </label>
+            <label style={lbl}>Price per visit (blank = not billed)
+              <input type="number" min={0} step="0.01" inputMode="decimal" placeholder="e.g. 30" value={form.price_per_visit ?? ""} onChange={(e) => setForm({ ...form, price_per_visit: e.target.value === "" ? null : Number(e.target.value) })} style={input} />
             </label>
           </div>
           <fieldset style={{ border: "none", padding: 0, margin: 0 }}>
@@ -153,7 +157,7 @@ export function RoutinesPage() {
           <div key={r.id} style={{ ...card, opacity: r.active ? 1 : 0.55, padding: "1rem" }}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
               <div>
-                <div style={{ fontWeight: 800 }}>{r.customer_name}</div>
+                <Link to={`/customers/${r.customer_id}`} style={{ fontWeight: 800, color: colors.ink }}>{r.customer_name}</Link>
                 <div style={{ fontSize: "0.85rem", color: colors.inkMuted }}>{r.title}{r.time_of_day ? ` · ${r.time_of_day}` : ""}</div>
               </div>
               {!r.active ? <Pill bg="#f1f5f9" fg={colors.inkMuted}>Stopped</Pill>
@@ -162,7 +166,7 @@ export function RoutinesPage() {
                 : <Pill bg={colors.warnSoft} fg={colors.warn}>Pending</Pill>}
             </div>
             <div style={{ fontSize: "0.8rem", margin: "0.5rem 0", color: colors.inkMuted }}>
-              {r.days_of_week.length === 7 ? "Every day" : r.days_of_week.map((d) => DAYS[d]).join(", ")} · {r.staff_name ?? "Any staff"}
+              {r.days_of_week.length === 7 ? "Every day" : r.days_of_week.map((d) => DAYS[d]).join(", ")} · {r.staff_name ?? "Any staff"} · {r.price_per_visit ? `${r.price_per_visit} / visit` : "Not billed"}
             </div>
             {r.checklist.length > 0 && (
               <ul style={{ margin: "0.4rem 0", paddingLeft: "1.1rem", fontSize: "0.85rem" }}>

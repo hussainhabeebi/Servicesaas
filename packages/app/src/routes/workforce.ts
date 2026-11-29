@@ -126,6 +126,7 @@ const routineSchema = z.object({
   time_of_day: z.string().regex(/^\d{2}:\d{2}$/).nullable().optional(),
   checklist: z.array(z.string().min(1).max(200)).max(50).default([]),
   notes: z.string().max(2000).nullable().optional(),
+  price_per_visit: z.number().min(0).max(100000).nullable().optional(),
   active: z.boolean().optional(),
 });
 

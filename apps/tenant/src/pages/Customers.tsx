@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { api, type Customer } from "../api";
 import { pageTitle, table, th, td, Badge } from "../ui";
 
@@ -36,7 +37,7 @@ export function CustomersPage() {
         <tbody>
           {customers.map((c) => (
             <tr key={c.id}>
-              <td style={td}>{c.name}</td>
+              <td style={td}><Link to={`/customers/${c.id}`} style={{ color: "#036f71", fontWeight: 600 }}>{c.name}</Link></td>
               <td style={td}>{c.phone}</td>
               <td style={td}>
                 {c.tags?.map((t) => (

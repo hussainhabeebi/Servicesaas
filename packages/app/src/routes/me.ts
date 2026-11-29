@@ -4,6 +4,8 @@ import { and, desc, eq, gte, inArray, isNull, lte, or } from "drizzle-orm";
 import { createDb, schema } from "@serviceos/platform";
 import type { AppContext } from "@serviceos/platform";
 import { DATE_RE, dayOfWeek, tenantToday, workedMinutes } from "../lib/workforce";
+import { chargeRoutineVisit, reverseRoutineCharge } from "../lib/routine-billing";
+import { sendCompletionNotifications } from "../lib/billing-on-completion";
 
 /**
  * Staff self-service ("My Day"): clock in/out for daily attendance, see
@@ -241,7 +243,19 @@ meRoute.post("/routines/:id/complete", async (c) => {
       target: [schema.routineCompletions.tenant_id, schema.routineCompletions.routine_id, schema.routineCompletions.service_date],
       set: { staff_id: staffId, done_items: doneItems, notes: parsed.data.notes, completed_at: now },
     });
-  return c.json({ ok: true, service_date: date });
+
+  // The visit lands on the customer's account: a priced routine adds a line to
+  // their billing-cycle invoice (idempotent per routine per day) and queues the
+  // same "service completed" WhatsApp message completed jobs send.
+  const charge = await chargeRoutineVisit(c.env, tenantId, routine, date);
+  if (charge) {
+    await db
+      .update(schema.routineCompletions)
+      .set({ charge_key: charge.chargeKey })
+      .where(and(eq(schema.routineCompletions.tenant_id, tenantId), eq(schema.routineCompletions.routine_id, routineId), eq(schema.routineCompletions.service_date, date)));
+    c.executionCtx.waitUntil(sendCompletionNotifications(c.env, tenantId).catch(() => {}));
+  }
+  return c.json({ ok: true, service_date: date, billed: charge ? { amount: charge.amount, invoiceId: charge.invoiceId } : null });
 });
 
 meRoute.delete("/routines/:id/complete", async (c) => {
@@ -249,16 +263,19 @@ meRoute.delete("/routines/:id/complete", async (c) => {
   const tenantId = c.get("tenantId");
   const staffId = c.get("staffId")!;
   const { date } = await tenantToday(db, tenantId);
-  await db
-    .delete(schema.routineCompletions)
-    .where(
-      and(
-        eq(schema.routineCompletions.tenant_id, tenantId),
-        eq(schema.routineCompletions.routine_id, c.req.param("id")),
-        eq(schema.routineCompletions.service_date, date),
-        eq(schema.routineCompletions.staff_id, staffId)
-      )
-    );
+  const where = and(
+    eq(schema.routineCompletions.tenant_id, tenantId),
+    eq(schema.routineCompletions.routine_id, c.req.param("id")),
+    eq(schema.routineCompletions.service_date, date),
+    eq(schema.routineCompletions.staff_id, staffId)
+  );
+  const [completion] = await db.select({ charge_key: schema.routineCompletions.charge_key }).from(schema.routineCompletions).where(where).limit(1);
+  if (!completion) return c.json({ ok: true });
+  if (completion.charge_key) {
+    const reversed = await reverseRoutineCharge(c.env, tenantId, completion.charge_key);
+    if (!reversed.ok) return c.json({ error: reversed.reason }, 409);
+  }
+  await db.delete(schema.routineCompletions).where(where);
   return c.json({ ok: true });
 });
 

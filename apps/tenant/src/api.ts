@@ -273,6 +273,7 @@ export interface Routine {
   time_of_day: string | null;
   checklist: string[];
   notes: string | null;
+  price_per_visit?: number | null;
   active?: boolean;
   due_on_date?: boolean;
   completion: RoutineCompletion | null;
@@ -300,8 +301,31 @@ export type RoutineInput = {
   time_of_day?: string | null;
   checklist: string[];
   notes?: string | null;
+  price_per_visit?: number | null;
   active?: boolean;
 };
+
+export interface AccountActivity {
+  kind: "job" | "routine_visit" | "work_log";
+  id: string;
+  date: string;
+  at: string;
+  title: string;
+  staff_name: string | null;
+  detail: string | null;
+  minutes?: number | null;
+  amount?: number | null;
+  status?: string;
+  items_done?: string[];
+  items_total?: number;
+}
+export interface CustomerAccount {
+  customer: Customer;
+  routines: Array<Omit<Routine, "customer_name" | "completion">>;
+  activity: AccountActivity[];
+  invoices: Invoice[];
+  summary: { completedJobs: number; routineVisits: number; minutesLogged: number; totalBilled: number; totalPaid: number; outstanding: number; accruedNotYetInvoiced: number };
+}
 
 function qs(params?: Record<string, string | undefined>): string {
   const entries = Object.entries(params ?? {}).filter(([, v]) => v) as [string, string][];
@@ -331,7 +355,7 @@ export const api = {
   myCustomers: () => request<{ customers: Array<{ id: string; name: string }> }>("/api/me/customers"),
   addWorkLog: (body: { description: string; minutes?: number; customer_id?: string }) => request<{ id: string }>("/api/me/work-logs", { method: "POST", body: JSON.stringify(body) }),
   deleteWorkLog: (id: string) => request(`/api/me/work-logs/${id}`, { method: "DELETE" }),
-  completeRoutine: (id: string, body: { done_items: string[]; notes?: string }) => request<{ ok: boolean }>(`/api/me/routines/${id}/complete`, { method: "POST", body: JSON.stringify(body) }),
+  completeRoutine: (id: string, body: { done_items: string[]; notes?: string }) => request<{ ok: boolean; billed: { amount: number; invoiceId: string } | null }>(`/api/me/routines/${id}/complete`, { method: "POST", body: JSON.stringify(body) }),
   undoRoutine: (id: string) => request(`/api/me/routines/${id}/complete`, { method: "DELETE" }),
   completeMyTask: (id: string) => request(`/api/me/tasks/${id}/done`, { method: "PATCH" }),
 
@@ -351,6 +375,7 @@ export const api = {
   updateLead: (id: string, body: Partial<Pick<Lead, "status" | "mood" | "notes">>) => request(`/api/leads/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
 
   customers: () => request<{ customers: Customer[] }>("/api/customers"),
+  customerAccount: (id: string) => request<CustomerAccount>(`/api/customers/${id}/account`),
 
   bookings: (params?: { from?: string; to?: string }) => {
     const qs = params ? "?" + new URLSearchParams(params as Record<string, string>).toString() : "";

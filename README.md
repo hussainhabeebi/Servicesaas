@@ -75,6 +75,16 @@ itself — it has no `wrangler.toml`.
   progress). Attendance dates use the tenant's timezone. All `/api/me/*`
   handlers scope to the JWT's `staff_id`; staff logins are still blocked from
   every owner route.
+  **Work reflects on the customer account** (`GET /api/customers/:id/account`,
+  apps/tenant's customer page at `/customers/:id`): a dated work history of
+  completed jobs, routine visits (checklist items ticked, staff notes) and
+  work logs tagged to the customer, next to their invoices, outstanding
+  balance and what has built up on the current cycle. A routine with a
+  `price_per_visit` (migration 0013) bills each completed visit onto the
+  customer's cycle invoice through the same `service_completions` ledger as
+  completed jobs (`lib/routine-billing.ts`), so the customer also gets the
+  "service completed" WhatsApp message. One charge per routine per day.
+  Staff can undo a visit (and its charge) only while the invoice is a draft.
 - **D1 schema** (`packages/app/migrations/*.sql`, mirrored as a
   Drizzle schema in `packages/platform/src/db/schema.ts`): every table from
   the spec's suggested list, plus the supporting tables auth/billing/CRM

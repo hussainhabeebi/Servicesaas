@@ -99,7 +99,7 @@ export function MyDayPage() {
           {data.routines
             .slice()
             .sort((x, y) => (x.time_of_day ?? "99").localeCompare(y.time_of_day ?? "99"))
-            .map((r) => <RoutineCard key={r.id} routine={r} busy={busy === r.id} onComplete={(items, notes) => run(r.id, () => api.completeRoutine(r.id, { done_items: items, notes }), `${r.customer_name}: routine marked done.`)} onUndo={() => run(r.id, () => api.undoRoutine(r.id))} />)}
+            .map((r) => <RoutineCard key={r.id} routine={r} busy={busy === r.id} onComplete={(items, notes) => run(r.id, async () => { const res = await api.completeRoutine(r.id, { done_items: items, notes }); setNote(res.billed ? `${r.customer_name}: visit done, added to their account.` : `${r.customer_name}: visit done, recorded on their account.`); })} onUndo={() => run(r.id, () => api.undoRoutine(r.id))} />)}
         </div>
       </section>
 
