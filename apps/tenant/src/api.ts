@@ -24,6 +24,10 @@ export function isStaffOnly(): boolean {
   return getRole() === "staff";
 }
 
+export function getTenantId(): string | null {
+  try { const payload = getToken()?.split('.')[1]; if (!payload) return null; const parsed = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))); return typeof parsed.tenant_id === 'string' ? parsed.tenant_id : null; } catch { return null; }
+}
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const res = await fetch(`${API_BASE}${path}`, {
     ...options,
@@ -255,7 +259,7 @@ export interface SiteContent {
   gallery?: string[];
   testimonials?: Array<{ name: string; quote: string }>;
   languages?: Array<"en" | "ar">;
-  design?: "modern" | "elegant" | "bold";
+  design?: "modern" | "elegant" | "bold" | "danfe";
 }
 export interface Site {
   id: string;
@@ -462,6 +466,7 @@ export const api = {
   customerAccount: (id: string) => request<CustomerAccount>(`/api/customers/${id}/account`),
 
   bookings: (params?: { from?: string; to?: string; customer_id?: string; staff_id?: string; status?: string }) => request<{ bookings: Booking[] }>(`/api/bookings${qs(params)}`),
+  customerBookingLink: (id: string) => request<{ url: string; expiresInDays: number }>(`/api/bookings/${id}/customer-link`, { method: 'POST' }),
   createBooking: (body: { customer_id: string; service_id: string; staff_id?: string; address_id?: string; area?: string; scheduled_start: string; scheduled_end: string; recurrence_rule?: "weekly" | "biweekly" | "monthly"; recurrence_count?: number; notes?: string }) =>
     request<{ id?: string; bookingIds?: string[] }>("/api/bookings", { method: "POST", body: JSON.stringify(body) }),
   cancelBooking: (id: string, reason?: string) => request(`/api/bookings/${id}/cancel`, { method: "POST", body: JSON.stringify({ reason }) }),

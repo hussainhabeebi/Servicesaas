@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { api, type Booking, type Customer, type CustomerAddress, type Service, type Staff } from "../api";
+import { api, getTenantId, isStaffOnly, type Booking, type Customer, type CustomerAddress, type Service, type Staff } from "../api";
 import { Badge, btn, btnPrimary, colors, input, label, Modal, pageTitle, STATUS_COLORS, table, Tabs, td, th } from "../ui";
 
 const NEXT_STATUS: Record<Booking["status"], Booking["status"] | null> = {
@@ -43,6 +43,8 @@ export function BookingsPage() {
   const [view, setView] = useState<View>(customerFilter ? "all" : "upcoming");
   const [creating, setCreating] = useState(false);
   const [rescheduling, setRescheduling] = useState<Booking | null>(null);
+  const [customerLinks, setCustomerLinks] = useState<Record<string, string>>({});
+  const danfeAccount = getTenantId() === '758794a2-6df0-4150-b160-4ab5cc7ae0ee' && !isStaffOnly();
 
   const load = () => {
     api.bookings({ customer_id: customerFilter ?? undefined }).then((r) => setBookings(r.bookings)).catch((e) => setError(String(e)));
@@ -97,6 +99,7 @@ export function BookingsPage() {
               <td style={td}><Badge color={STATUS_COLORS[b.status] ?? "#6b7280"}>{b.status.replace("_", " ")}</Badge></td>
               <td style={td}>
                 <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
+                  {danfeAccount && <div><button style={{ ...btn, padding: "0.3rem 0.55rem", fontSize: "0.78rem" }} onClick={async () => { try { const result = await api.customerBookingLink(b.id); setCustomerLinks(links => ({ ...links, [b.id]: result.url })); } catch (error) { setError(String(error)); } }}>Get customer booking link</button>{customerLinks[b.id] && <label style={{ display: 'block', fontSize: 12 }}>Private link · expires in 7 days<input aria-label="Private customer booking link" readOnly value={customerLinks[b.id]} style={{ display: 'block', maxWidth: 220 }} onFocus={event => event.target.select()} /></label>}</div>}
                   {NEXT_STATUS[b.status] && <button style={{ ...btn, padding: "0.3rem 0.55rem", fontSize: "0.78rem" }} onClick={() => advance(b)}>Mark {NEXT_STATUS[b.status]?.replace("_", " ")}</button>}
                   {b.status === "scheduled" && <button style={{ ...btn, padding: "0.3rem 0.55rem", fontSize: "0.78rem" }} onClick={() => setRescheduling(b)}>Reschedule</button>}
                   {(b.status === "scheduled" || b.status === "en_route") && <button style={{ ...btn, padding: "0.3rem 0.55rem", fontSize: "0.78rem", color: colors.danger }} onClick={async () => { const reason = prompt("Cancel this booking? Reason (optional):"); if (reason !== null) { await api.cancelBooking(b.id, reason || undefined); load(); } }}>Cancel</button>}
